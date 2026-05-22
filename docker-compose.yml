@@ -9,7 +9,7 @@ services:
       - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
       - TZ=${TZ}
     volumes:
-      - ./data/mariadb:/var/lib/mysql
+      - mariadb_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
@@ -72,6 +72,9 @@ services:
       - ./data/misp-certs:/var/www/MISP/app/webroot/cert
     networks:
       - misp
+
+volumes:
+  mariadb_data:
 
 networks:
   misp:
