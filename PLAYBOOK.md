@@ -418,4 +418,214 @@ docker compose up -d
 
 ---
 
+## 12. Casos de Uso Práticos (CTI)
+
+### UC1 — Cruzar Dark Web Leak com Feeds OSINT
+
+**Cenário**: Encontraste um dump de credenciais num fórum dark web (ex: um paste com 5000 emails:passwords). Queres saber se algum desses IPs/domínios já foi reportado como malicioso nos feeds.
+
+**Passos:**
+
+1. **Criar evento manual** para o leak:
+   - **Event Actions → Add Event**
+   - Info: `"Leak de credenciais - Forum X - 2026-05"`
+   - Threat Level: High
+   - Analysis: Initial
+
+2. **Adicionar atributos** — os IPs/domínios do dump:
+   - Escolhe os IPs e domínios como `ip-dst` e `domain`
+   - Cola os valores (podes adicionar vários de uma vez)
+   - Tags: `tlp:red`, `osint:type="leak"`
+
+3. **Publicar** o evento e ver correlações:
+   - **View Correlation Graph** — se algum IP já existir nos feeds CIRCL ou URLhaus, aparece automaticamente
+   - Isso significa que um IP do teu leak já é conhecido como malicioso — **sinal forte de atividade hostil**
+
+4. **Documentar** no evento:
+   - Adicionar galaxy MITRE ATT&CK `T1589.001` (Credential Acquisition)
+   - Adicionar tag `estimative-language:likelihood-probability="high"`
+
+**Perguntas para estudo:**
+- Quantos eventos dos feeds CIRCL referenciam IPs que também aparecem no teu leak?
+- Que outras organizações estão a reportar esses IPs?
+- Que tipo de malware está associado a esses IPs?
+
+---
+
+### UC2 — OSINT: Rastrear um Actor de Ameaça Mencionado no Telegram
+
+**Cenário**: Num canal Telegram de CTI, viram que o grupo `APT-C-XX` está a usar um novo domínio de C2. Queres documentar e ver se já há mais informação.
+
+**Passos:**
+
+1. **Procurar o grupo na galáxia:**
+   - **Galaxies → List Galaxies** → procurar por `threat-actor`
+   - Ver se o grupo já existe. Se não existe, podes sugerir adicionar
+
+2. **Criar evento:**
+   - Criar evento com info: `"Novo domínio C2 do grupo APT-C-XX"`
+   - Adicionar `domain` como atributo
+   - Adicionar tag `tlp:amber`
+
+3. **Cruzar com feeds** usando a API:
+   ```bash
+   DOMINIO="malicioso.example.com"
+   curl -s -H "Authorization: $MISP_KEY" \
+     -H "Accept: application/json" \
+     "http://localhost:8080/attributes/restSearch/value/$DOMINIO" | \
+     jq '.response[].Attribute | {event_id: .event_id, value: .value, type: .type}'
+   ```
+
+4. **Se o domínio não existe nos feeds:**
+   - É um IoC fresco (zero-day) — documentar como `osint:first-seen`
+   - Se existir, vê em que eventos aparece e qual a origem
+
+**Perguntas para estudo:**
+- Quantos eventos do CIRCL estão ligados a este actor?
+- Que TTPs do MITRE ATT&CK estão associadas?
+- Há correlação com outros domínios?
+
+---
+
+### UC3 — Análise de Malware com MalwareBazaar + URLhaus
+
+**Cenário**: O feed MalwareBazaar importou um hash de um malware recente. Queres perceber o comportamento e os IoCs associados.
+
+**Passos:**
+
+1. **Encontrar eventos do MalwareBazaar:**
+   - **Event Actions → List Events**
+   - Filtro **Org**: ANDRE_LAB (os feeds aparecem como da tua org)
+
+2. **Explorar um evento de malware:**
+   - Abrir um evento que contenha um hash (md5/sha1/sha256)
+   - Ver os atributos: o MalwareBazaar fornece o hash, tipo de ficheiro, e às vezes tags
+
+3. **Enriquecer manualmente:**
+   - Adicionar galaxy `mitre-attack-pattern` (ex: `T1204` — User Execution)
+   - Adicionar galaxy `ransomware` se aplicável
+   - Verificar no URLhaus se o mesmo hash está associado a URLs de download
+   - **Sync Actions → List Feeds** → clicar no URLhaus → "Fetch and store all feed data" (se ainda não está em cache)
+
+4. **Criar correlação cruzada:**
+   ```bash
+   # Procurar o hash nos dois feeds
+   HASH="<sha256_do_malware>"
+   curl -s -H "Authorization: $MISP_KEY" \
+     "http://localhost:8080/attributes/restSearch/value/$HASH" | \
+     jq '.response[].Event | {info: .info, org: .orgc_id, date: .date}'
+   ```
+
+**Perguntas para estudo:**
+- O hash aparece no MalwareBazaar e no URLhaus? O que isso indica?
+- Quantos IPs/domínios diferentes estão associados a este malware?
+- Que técnica MITRE ATT&CK está mais associada a este tipo de malware?
+
+---
+
+### UC4 — Supply Chain: Monitorizar um Fornecedor
+
+**Cenário**: A empresa usa o software `ExampleCorp Portal` (um software de gestão documental). Queres monitorizar vulnerabilidades e ameaças relacionadas.
+
+**Passos:**
+
+1. **Criar um saved filter** para `ExampleCorp`:
+   - **Event Actions → List Events**
+   - Search: `ExampleCorp`
+   - Guardar o filtro (se o MISP tiver essa funcionalidade)
+
+2. **Adicionar tags de supply chain**:
+   - Criar evento com info: `"Vulnerabilidades ExampleCorp Portal"`
+   - Adicionar tag `tlp:green` (podes partilhar com o fornecedor)
+   - Adicionar galaxy `vulnerability` com CVE aplicável
+
+3. **Cruzar com feeds CIRCL**:
+   - Procurar `ExampleCorp` nos eventos do feed CIRCL:
+   ```bash
+   curl -s -H "Authorization: $MISP_KEY" \
+     "http://localhost:8080/events" | \
+     jq '.response[] | select(.Event.info | test("ExampleCorp"; "i")) | {id: .Event.id, info: .Event.info}'
+   ```
+
+4. **Criar inteligência accionável**:
+   - Se houver CVE, adicionar galaxy `vulnerability` com o CVE
+   - Adicionar tag `admiralty-scale:source-reliability="A"` (fonte fiável)
+   - Se o fornecedor já lançou patch, adicionar tag `workflow:state="complete"`
+
+**Perguntas para estudo:**
+- Quantos eventos relacionados a software de gestão documental existem nos feeds?
+- Que outros CVEs partilham a mesma técnica MITRE ATT&CK?
+- Como classificarias a exposição da tua empresa a estas vulnerabilidades?
+
+---
+
+### UC5 — Dark Web Intel: Coleção de Leaks
+
+**Cenário**: Recolhes regularmente leaks de fóruns dark web (via manual scraping ou terceiros). Queres organizar a inteligência no MISP.
+
+**Passos:**
+
+1. **Criar uma estrutura consistente**:
+   - Usar sempre o mesmo template mental:
+     - Event: `"Leak - NomeFonte - YYYY-MM"`
+     - Tags: `tlp:red`, `osint:type="leak"`, `pap:red`
+     - Galaxy: `threat-actor` se o leak for atribuído a um grupo
+
+2. **Adicionar todos os IoCs**:
+   - Emails: tipo `email`
+   - IPs: tipo `ip-dst`
+   - Domínios: tipo `domain`
+   - Passwords: tipo `text` (com flag `to_ids: false` para não gerar correlações falsas)
+
+3. **Analisar correlações**:
+   - **View Correlation Graph** — ver que eventos partilham IoCs
+   - Se um email dum leak aparece num evento de phishing, isso é uma correlação valiosa
+
+4. **Métricas de colecção**:
+   ```bash
+   # Quantos eventos de leak criei este mês?
+   curl -s -H "Authorization: $MISP_KEY" \
+     "http://localhost:8080/events" | \
+     jq '[.response[].Event | select(.info | test("Leak"))] | length'
+   ```
+
+**Perguntas para estudo:**
+- Qual a percentagem de IoCs de leaks que já existem nos feeds CIRCL?
+- Que leaks têm maior sobreposição entre si?
+- Há algum IP que apareça em leaks diferentes com anos de diferença?
+
+---
+
+### UC6 — Investigação: Correlação Cruzada entre Feeds
+
+**Cenário**: Queres testar o poder de correlação do MISP. Vais pegar num IoC do feed URLhaus e ver se ele aparece também no CIRCL.
+
+**Passos:**
+
+1. **Extrair um IoC do URLhaus**:
+   - **Sync Actions → List Feeds** → clicar em URLhaus → "Fetch and store all feed data"
+   - Após o fetch, **Event Actions → List Events**
+   - Filtrar por eventos recentes do URLhaus
+   - Abrir um evento e copiar um atributo (ex: `ip-dst` ou `domain`)
+
+2. **Pesquisar o mesmo IoC no CIRCL**:
+   ```bash
+   IP="<ip_do_urlhaus>"
+   curl -s -H "Authorization: $MISP_KEY" \
+     "http://localhost:8080/attributes/restSearch/value/$IP" | \
+     jq '.response[].Event | {info: .info, org: .orgc_id, tags: [.Tag[].name]}'
+   ```
+
+3. **Interpretar o resultado**:
+   - **Cenário A**: O IP existe nos 2 feeds → alta confiança (`tlp:red`, `estimative-language:likelihood-probability="very-likely"`)
+   - **Cenário B**: Só num feed → confiança média, investigar mais
+   - **Cenário C**: Em nenhum → IoC novo? Ou já expirou?
+
+**Perguntas para estudo:**
+- Qual a percentagem de IoCs do URLhaus que também estão no CIRCL?
+- Que tipo de IoC tem maior overlap entre feeds?
+- Como decides o nível de confiança de um IoC?
+
+---
+
 > **Nota**: Este playbook é um documento vivo. Se encontrares um erro ou omissão, actualiza ou reporta.
