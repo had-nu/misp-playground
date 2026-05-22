@@ -1,7 +1,5 @@
 # MISP Playground — CTI Supply Chain Lab
 
-Instância MISP auto-hospedada com Docker, focada em OSINT e supply chain CTI.
-
 ## Arquitectura
 
 ```
