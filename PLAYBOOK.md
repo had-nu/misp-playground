@@ -17,6 +17,7 @@ Guia passo-a-passo para qualquer pessoa com conhecimentos básicos de Linux usar
 9. [Manutenção Diária](#9-manutenção-diária)
 10. [O Que Fazer Quando Algo Corre Mal](#10-o-que-fazer-quando-algo-corre-mal)
 11. [Glossário](#11-glossário)
+12. [Casos de uso](#12-casos-de-uso-práticos-cti)
 
 ---
 
@@ -33,7 +34,7 @@ Pensa nisto como uma **base de dados colaborativa de ameaças** onde podes:
 ### Casos de Uso Comuns
 
 - **OSINT**: Colectar IoCs de fontes públicas e correlacionar com dados internos
-- **Dark Web Intel**: Importar leaks/dumps e cruzar com feeds existentes
+- **Exposição de dados**: Trabalhar com avisos sintéticos e metadados minimizados
 - **Supply Chain CTI**: Monitorizar ameaças a fornecedores e parceiros
 - **Incident Response**: Documentar e partilhar indicadores de incidentes
 
@@ -67,7 +68,7 @@ Abre `http://localhost:8080` no teu browser.
 | Email | `admin@local.lab` |
 | Password | (a que está no `.env`) |
 
-> **Na primeira vez**, o MISP obriga a mudar a password. Escolhe uma password forte (ex: `openssl rand -hex 16`) e **guarda-a num gestor de passwords**.
+> Usa a conta de administração apenas para configurar o laboratório. Cria uma conta de analista sem privilégios de administração para os exercícios. A imagem pode reaplicar a palavra-passe de `ADMIN_PASSWORD` no arranque. Guarda-a num gestor de palavras-passe.
 
 ### 2.4. O que vês no Dashboard
 
@@ -105,14 +106,14 @@ Administration    → users, configurações do servidor
 
 **Sync Actions → List Feeds**
 
-Aqui vês os 4 feeds configurados:
+O Compose instala os serviços. A seleção de feeds é manual. Confirma os nomes disponíveis e o acesso exigido por cada fonte antes de os ativar. A tabela descreve a configuração proposta.
 
 | Feed | Estado esperado |
 |------|-----------------|
-| CIRCL OSINT Feed | enabled, caching |
-| The Botvrij.eu Data | enabled, caching |
-| abuse.ch URLhaus | enabled, caching |
-| abuse.ch MalwareBazaar | enabled, caching |
+| CIRCL OSINT Feed | ativação manual |
+| The Botvrij.eu Data | ativação manual |
+| abuse.ch URLhaus | ativação manual |
+| abuse.ch MalwareBazaar | ativação manual |
 
 ### 4.2. Ver eventos importados
 
@@ -125,10 +126,7 @@ Aqui vês todos os eventos importados dos feeds. Usa os filtros:
 
 ### 4.3. Forçar fetch manual
 
-Se quiseres forçar a importação imediata:
-- **Sync Actions → List Feeds** → botão **"Fetch and store all feed data"**
-
-> O CIRCL tem ~80k eventos. O primeiro fetch demora 1-3 horas.
+Começa por um feed autorizado e verifica a origem, o formato, o espaço disponível e o estado da tarefa. A cache permite procurar correspondências sem importar os eventos. Para os consultar em **List Events**, importa os dados do feed selecionado e confirma a conclusão da tarefa. Evita importar todos de uma vez.
 
 ---
 
@@ -136,7 +134,7 @@ Se quiseres forçar a importação imediata:
 
 1. **Event Actions → Add Event**
 2. Preencher:
-   - **Org**: ANDRE_LAB
+   - **Org**: organização local do exercício
    - **Distribution**: Your organisation only
    - **Threat Level**: conforme o caso (Low/Medium/High/Undefined)
    - **Analysis**: Initial / Ongoing / Complete
@@ -145,16 +143,17 @@ Se quiseres forçar a importação imediata:
    - Clicar **Add Attribute**
    - Escolher **Type** (ip-dst, domain, md5, url, etc.)
    - Colar o valor
-   - Adicionar **Tags** (ex: `tlp:amber`, `osint:source="twitter"`)
-5. **Publish** o evento para ficar visível nas correlações
+   - Adicionar **Tags** (ex: marcação TLP indicada pela fonte)
+5. Mantém o evento em rascunho e revê as correlações locais. Antes de publicar, confirma a origem dos dados, a autorização de partilha e a distribuição do evento e de cada atributo.
 
-### Exemplo Prático: Adicionar um IP malicioso
+### Exemplo de treino com um IP reservado para documentação
 
 ```
 Tipo:         ip-dst
-Valor:        185.220.101.42
+Valor:        192.0.2.42
 Categoria:    Network activity
-Tags:         tlp:red, estimative-language:likelihood-probability="likely"
+Para IDS:     false
+Comentário:   Dado sintético de laboratório
 ```
 
 ---
@@ -176,7 +175,7 @@ Galáxias são matrizes de conhecimento que podes ligar a eventos. As principais
 1. Abrir o evento
 2. Clicar **Galaxy** → **Add Galaxy**
 3. Procurar a galáxia (ex: `mitre-attack-pattern`)
-4. Escolher o cluster (ex: `T1071.001 - Application Layer Protocol`)
+4. Escolher o cluster (ex: `T1071.001 - Web Protocols`)
 5. Clicar **Add**
 
 ### 6.3. Tags Importantes
@@ -185,13 +184,14 @@ As tags mais comuns no contexto CTI:
 
 | Tag | Significado |
 |-----|-------------|
-| `tlp:red` | Não partilhar |
-| `tlp:amber` | Partilhar internamente |
-| `tlp:green` | Partilhar com a comunidade |
-| `tlp:white` | Público |
-| `pap:white` | Pode ser usado publicamente |
-| `admiralty-scale:source-reliability="C"` | Fiabilidade média |
-| `workflow:state="draft"` | Evento em rascunho |
+| `TLP:RED` | Apenas os destinatários individuais. |
+| `TLP:AMBER+STRICT` | Só dentro da organização e por necessidade de conhecer. |
+| `TLP:AMBER` | Organização e clientes que precisam da informação para se proteger. |
+| `TLP:GREEN` | Comunidade relevante, sem divulgação pública. |
+| `TLP:CLEAR` | Divulgação sem restrições de TLP, respeitando outros direitos aplicáveis. |
+| `workflow:state="draft"` | Evento em rascunho. |
+
+Segue o [TLP 2.0 da FIRST](https://www.first.org/tlp/). Respeita a marcação da fonte e confirma a taxonomia disponível na instância. A classificação de partilha, as permissões de distribuição no MISP e a confiança analítica são decisões distintas.
 
 ---
 
@@ -199,7 +199,7 @@ As tags mais comuns no contexto CTI:
 
 ### 7.1. O que são correlações?
 
-Quando dois eventos diferentes contêm o mesmo IoC, o MISP mostra automaticamente a correlação. Isto permite descobrir ligações entre ameaças aparentemente não relacionadas.
+O MISP pode correlacionar atributos coincidentes em eventos diferentes, conforme o tipo, a configuração e a visibilidade. Isto permite descobrir ligações entre ameaças aparentemente não relacionadas.
 
 ### 7.2. Ver correlações
 
@@ -213,81 +213,49 @@ Quando dois eventos diferentes contêm o mesmo IoC, o MISP mostra automaticament
 - **Arestas**: IoCs partilhados entre eventos
 - **Cores**: diferentes organizações
 
-Se vires um IP que aparece em 3 eventos diferentes de feeds diferentes, isso é um **sinal forte** de que o IP é realmente malicioso.
+Três feeds podem republicar o mesmo relatório. Compara a fonte original, a data, o contexto e a possibilidade de infraestrutura partilhada. Regista o que sustenta a conclusão e o que a pode contrariar.
 
 ---
 
 ## 8. API — Exemplos Práticos
 
-A API MISP permite automatizar consultas e importações.
+### 8.1. Chave dedicada
 
-### 8.1. Configuração
+Se alguma chave publicada anteriormente foi usada, revoga-a na instância, verifica os registos de utilização e substitui-a nos clientes autorizados. Remove a antiga variável `ADMIN_KEY` do ambiente. O histórico do Git e as cópias antigas podem reter o valor.
 
-```bash
-# Guardar a API key (está no .env como ADMIN_KEY)
-export MISP_KEY="<MISP_API_KEY>"
-export MISP_URL="http://localhost:8080"
+No perfil da conta de analista, abre **Auth keys**. Cria uma chave só de leitura com prazo de validade. Guarda-a no gestor de palavras-passe. Usa uma chave distinta, com permissão de escrita limitada à organização do laboratório, apenas no exercício 8.3.
+
+O cliente [misp-api.sh](misp-api.sh) pede a chave sem a mostrar. Lê o cabeçalho pela entrada padrão do curl e só contacta o MISP local. Funciona a partir de Fish ou Bash com `bash`, `curl` e `jq` instalados. Não uses rastreio de comandos nem partilhes os resultados sem revisão.
+
+### 8.2. Consultar até 20 eventos visíveis
+
+```sh
+bash misp-api.sh events
 ```
 
-### 8.2. Listar eventos
+### 8.3. Criar um evento sintético e um atributo
 
-```bash
-curl -s -H "Authorization: $MISP_KEY" \
-  -H "Accept: application/json" \
-  "$MISP_URL/events" | jq '.response | length'
+Passo opcional com escrita. Cada execução cria um rascunho local limitado à organização. O IP de documentação tem `to_ids=false`. Se a segunda operação falhar, revê o evento já criado antes de repetir.
+
+```sh
+bash misp-api.sh demo
 ```
 
-### 8.3. Criar evento + atributo via API
+### 8.4. Procurar um atributo
 
-```bash
-# Criar evento
-EVENT_ID=$(curl -s -X POST -H "Authorization: $MISP_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "Event": {
-      "info": "IP suspeito observado em scan",
-      "threat_level_id": 2,
-      "analysis": 0,
-      "distribution": 0,
-      "date": "2026-05-22"
-    }
-  }' "$MISP_URL/events" | jq -r '.Event.id')
-
-echo "Evento criado: $EVENT_ID"
-
-# Adicionar atributo
-curl -s -X POST -H "Authorization: $MISP_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "Attribute": {
-      "type": "ip-dst",
-      "value": "185.220.101.42",
-      "category": "Network activity",
-      "to_ids": true,
-      "distribution": 0
-    }
-  }' "$MISP_URL/attributes/add/$EVENT_ID" | jq '.Attribute.value'
+```sh
+bash misp-api.sh search 192.0.2.42
 ```
 
-### 8.4. Procurar IoC
+A consulta usa `POST /attributes/restSearch` e devolve até 50 ocorrências. Uma resposta vazia significa que a consulta não encontrou correspondências visíveis. Erros de autenticação ou formato exigem diagnóstico.
 
-```bash
-IOC="185.220.101.42"
-curl -s -H "Authorization: $MISP_KEY" \
-  -H "Accept: application/json" \
-  "$MISP_URL/attributes/restSearch/value/$IOC" | jq '.response | length'
-# Se >0, o IoC existe na base de dados
+### 8.5. Listar feeds
+
+```sh
+bash misp-api.sh feeds
 ```
 
-### 8.5. Listar feeds e forçar fetch
-
-```bash
-# Listar feeds
-curl -s -H "Authorization: $MISP_KEY" "$MISP_URL/feeds" | jq '.[].Feed | {id, name, enabled}'
-
-# Forçar fetch de todos os feeds
-curl -s -X POST -H "Authorization: $MISP_KEY" "$MISP_URL/feeds/fetchFromAllFeeds"
-```
+Usa a interface do ponto 4 para importar dados autorizados. Consulta o [guia da API MISP](https://www.circl.lu/doc/misp/automation/).
 
 ---
 
@@ -302,8 +270,8 @@ docker compose ps
 # Últimos logs (ver se há erros)
 docker compose logs --tail 20 misp-core
 
-# Espaço em disco (CIRCL ocupa ~3GB no DB)
-df -h ~
+# Espaço livre na pasta de trabalho
+df -h .
 ```
 
 ### 9.2. Actualizações periódicas
@@ -318,84 +286,63 @@ docker compose exec misp-core /var/www/MISP/app/Console/cake admin updateWarning
 
 > Fazer isto semanalmente para manter as galáxias actualizadas.
 
-### 9.3. Forçar fetch dos feeds
+### 9.3. Atualização dos feeds
 
-Pela UI: **Sync Actions → List Feeds** → botão "Fetch and store all feed data"
+Aplica a sequência do ponto 4 a cada fonte. Confirma a hora da última importação concluída.
 
-### 9.4. Backup
+### 9.4. Cópia de segurança
 
-```bash
-# Parar stack
-docker compose down
+Executa estes passos na raiz do projeto. Reserva espaço para a base de dados e os ficheiros. Suspende quaisquer processos externos que escrevam no laboratório. O primeiro comando interrompe a interface e os trabalhadores do MISP. O serviço `db` deve permanecer ativo.
 
-# Backup do volume MariaDB
-sudo tar -czvf ~/misp-backup-$(date +%Y%m%d).tar.gz \
-  /var/lib/docker/volumes/misp-playground_mariadb_data/
-
-# Backup dos configs
-tar -czvf ~/misp-config-backup-$(date +%Y%m%d).tar.gz \
-  /home/hadnu/workspace/portfolios/CTI/misp-playground/data/misp-config/
-
-# Reiniciar
-docker compose up -d
+```sh
+docker compose stop misp-core
+sh backup.sh
 ```
+
+O script cria uma pasta privada em `backups/`, exporta a base de dados com [mariadb-dump](https://mariadb.com/docs/server/clients-and-utilities/backup-restore-and-import-clients/mariadb-dump), arquiva `.env`, `docker-compose.yml` e `data/`, e verifica as somas SHA-256. Se aparecer `INCOMPLETO`, preserva o original e corrige a causa da falha. Se faltar acesso a ficheiros, pede ao responsável do sistema uma cópia com as permissões adequadas. Evita alterações recursivas de permissões.
+
+Para retomar o serviço existente, mesmo após uma falha da cópia, usa o comando seguinte. Se estiveres a tratar de uma credencial exposta, resolve primeiro a configuração antiga para evitar reaplicá-la.
+
+```sh
+docker compose start misp-core
+```
+
+Guarda a cópia cifrada fora da pasta de trabalho. O arquivo contém segredos e pode incluir logs. Numa instalação anterior, preserva também eventuais chaves GPG em `/var/www/MISP/.gnupg` antes de recriar o contentor. Esse diretório não está nos volumes deste projeto.
+
+**Teste de restauro.** Usa outra máquina isolada ou um projeto Compose com nome, porta, diretório e volume próprios. Na pasta da cópia, verifica `sha256sum -c SHA256SUMS`. Extrai o arquivo para um diretório vazio. Revê os segredos, a configuração e as permissões antes de iniciar apenas a base de dados. Importa `database.sql` numa base vazia. Só então inicia a aplicação e compara eventos, atributos e anexos com a origem. Regista a data e o resultado. Uma soma válida só confirma a integridade dos ficheiros.
 
 ---
 
 ## 10. O Que Fazer Quando Algo Corre Mal
 
-### 10.1. "Cannot find database connection"
+Começa por verificações sem alteração dos dados. Os logs antigos podem conter credenciais. Lê-os localmente e oculta dados sensíveis antes de pedir ajuda.
 
-```bash
-# O database.php tem a password errada
-docker compose exec misp-core cat /var/www/MISP/app/Config/database.php | grep password
-# Se a password não corresponder ao .env, corrigir:
-docker compose exec misp-core sed -i "s/PASSWORD_ANTIGA/PASSWORD_NOVA/g" /var/www/MISP/app/Config/database.php
-docker compose restart misp-core
+```sh
+sh lab.sh check
+docker compose ps -a
+docker compose logs --tail 30 db misp-core
+df -h .
 ```
 
-### 10.2. "CSRF Error" ao fazer login
+### 10.1. Ligação à base de dados
 
-A password pode ter caracteres especiais (`/`, `+`, `$`). Regenerar com:
-```bash
-openssl rand -hex 16
-```
-Actualizar no `.env`, apagar config, reiniciar:
-```bash
-rm -rf data/misp-config/
-docker compose down -v
-docker compose up -d
-```
+Confirma que `db` está saudável e que o nome do projeto é o habitual. Compara em privado a configuração inicial e a atual. Alterar `.env` não muda a palavra-passe de uma base já inicializada. Recupera o segredo correto no gestor ou planeia uma rotação coordenada, com uma cópia verificada. Nunca imprimas o ficheiro de configuração.
 
-### 10.3. MariaDB não arranca
+### 10.2. Erro CSRF
 
-```bash
-# Ver logs
-docker compose logs db
+Usa sempre `http://localhost:8080`. Confirma a hora do sistema, limpa apenas os cookies desta origem e inicia uma nova sessão. Verifica a persistência de `data/misp-config` e o estado do Redis. Preserva as chaves e o salt.
 
-# Se for erro de permissão ou password, limpar volume e recomeçar
-docker compose down -v
-docker compose up -d
-```
+### 10.3. MariaDB indisponível
 
-### 10.4. Container restart em loop
+Verifica o espaço livre, os logs, as permissões e o volume associado ao projeto. Se houver suspeita de corrupção, preserva uma cópia a frio do volume antes de tentar recuperar os dados numa instância separada.
 
-```bash
-# Ver o que o MISP está a dizer
-docker compose logs misp-core --tail 50
+### 10.4. Reinícios sucessivos
 
-# Problema comum: MISP arranca antes do DB estar pronto
-# Verificar se o healthcheck do db está a funcionar
-docker compose logs db --tail 10
-```
+Confirma a ordem de arranque e o estado do Redis e da MariaDB. Distingue uma primeira inicialização demorada de uma falha repetida. Revê a última alteração antes de reiniciar.
 
-### 10.5. Quero recomeçar do zero
+### 10.5. Laboratório novo
 
-```bash
-docker compose down -v
-rm -rf data/
-docker compose up -d
-```
+Usa outra pasta, outro nome de projeto e outro volume. Mantém a instância original intacta. A porta 8080 tem de estar livre no host para arrancar a segunda cópia.
 
 ---
 
@@ -408,224 +355,54 @@ docker compose up -d
 | **Evento** | Conjunto de atributos que descreve uma ameaça |
 | **Feed** | Fonte externa de IoCs (CIRCL, URLhaus, etc.) |
 | **Galáxia** | Matriz de conhecimento (MITRE ATT&CK, etc.) |
-| **IoC** | Indicator of Compromise — evidência de que um sistema foi comprometido |
+| **IoC** | Observação que pode indicar comprometimento e requer contexto |
 | **MISP** | Malware Information Sharing Platform |
 | **Organização** | Entidade que publica eventos no MISP |
 | **Tag** | Etiqueta para classificar eventos/atributos (ex: tlp:red) |
 | **Taxonomia** | Conjunto de tags organizadas por categoria |
 | **TTP** | Tactic, Technique, Procedure — como um adversário opera |
-| **Warninglist** | Lista de IoCs conhecidos como benignos (RFC1918, etc.) |
+| **Warninglist** | Lista de valores que exigem atenção a possíveis falsos positivos |
 
 ---
 
 ## 12. Casos de Uso Práticos (CTI)
 
-### UC1 — Cruzar Dark Web Leak com Feeds OSINT
+### UC1 — Avaliar uma exposição de credenciais
 
-**Cenário**: Encontraste um dump de credenciais num fórum dark web (ex: um paste com 5000 emails:passwords). Queres saber se algum desses IPs/domínios já foi reportado como malicioso nos feeds.
+O exercício usa apenas dados sintéticos. Uma fonte reporta uma exposição que menciona `fornecedor.example` e `192.0.2.42`.
 
-**Passos:**
+1. Cria um evento privado de treino com a referência do relatório fictício e a data da observação.
+2. Adiciona o domínio e o IP como atributos de teste sem os enviar para IDS. Mantém o evento em rascunho.
+3. Procura sobreposições e identifica a fonte original de cada observação.
 
-1. **Criar evento manual** para o leak:
-   - **Event Actions → Add Event**
-   - Info: `"Leak de credenciais - Forum X - 2026-05"`
-   - Threat Level: High
-   - Analysis: Initial
+Que evidência distinguiria infraestrutura do fornecedor de infraestrutura do atacante? Que medida de proteção seria proporcional à informação disponível?
 
-2. **Adicionar atributos** — os IPs/domínios do dump:
-   - Escolhe os IPs e domínios como `ip-dst` e `domain`
-   - Cola os valores (podes adicionar vários de uma vez)
-   - Tags: `tlp:red`, `osint:type="leak"`
+### UC2 — Avaliar uma alegação de comando e controlo
 
-3. **Publicar** o evento e ver correlações:
-   - **View Correlation Graph** — se algum IP já existir nos feeds CIRCL ou URLhaus, aparece automaticamente
-   - Isso significa que um IP do teu leak já é conhecido como malicioso — **sinal forte de atividade hostil**
+Um canal público atribui um domínio a um grupo. Usa `c2.example` para representar o domínio. Não o abras.
 
-4. **Documentar** no evento:
-   - Adicionar galaxy MITRE ATT&CK `T1589.001` (Credential Acquisition)
-   - Adicionar tag `estimative-language:likelihood-probability="high"`
+```sh
+bash misp-api.sh search c2.example
+```
 
-**Perguntas para estudo:**
-- Quantos eventos dos feeds CIRCL referenciam IPs que também aparecem no teu leak?
-- Que outras organizações estão a reportar esses IPs?
-- Que tipo de malware está associado a esses IPs?
+Regista a alegação e a respetiva fonte. A ausência de resultados pode decorrer da cobertura dos feeds ou da visibilidade da conta. Que evidência independente seria necessária antes de associar o grupo ao evento?
 
----
+### UC3 — Correlacionar metadados de malware
 
-### UC2 — OSINT: Rastrear um Actor de Ameaça Mencionado no Telegram
+Seleciona um SHA-256 já presente num evento autorizado e procura o valor no MISP com o comando do ponto 8.4. Não descarregues amostras. Compara os metadados disponíveis em MalwareBazaar e URLhaus, se as fontes estiverem ativas. Distingue a identificação de um ficheiro da execução desse ficheiro num sistema. Associa uma técnica ATT&CK apenas quando houver evidência do comportamento.
 
-**Cenário**: Num canal Telegram de CTI, viram que o grupo `APT-C-XX` está a usar um novo domínio de C2. Queres documentar e ver se já há mais informação.
+### UC4 — Monitorizar um fornecedor
 
-**Passos:**
+Pesquisa `ExampleCorp Portal` em **List Events**. Regista produto, versão, origem do aviso e data. Compara a versão afetada com o inventário de treino antes de recomendar uma atualização. Que informação falta para estimar a exposição? Quem pode receber o relatório segundo as restrições da fonte?
 
-1. **Procurar o grupo na galáxia:**
-   - **Galaxies → List Galaxies** → procurar por `threat-actor`
-   - Ver se o grupo já existe. Se não existe, podes sugerir adicionar
+### UC5 — Minimizar dados sensíveis
 
-2. **Criar evento:**
-   - Criar evento com info: `"Novo domínio C2 do grupo APT-C-XX"`
-   - Adicionar `domain` como atributo
-   - Adicionar tag `tlp:amber`
+Simula dois avisos de exposição com o mesmo identificador fictício de incidente. Regista a referência, a data, o número agregado de contas afetadas e a ação recomendada. Exclui palavras-passe, tokens, endereços pessoais, hashes de credenciais e ficheiros de origem. Desativar a opção IDS não oculta um atributo.
 
-3. **Cruzar com feeds** usando a API:
-   ```bash
-   DOMINIO="malicioso.example.com"
-   curl -s -H "Authorization: $MISP_KEY" \
-     -H "Accept: application/json" \
-     "http://localhost:8080/attributes/restSearch/value/$DOMINIO" | \
-     jq '.response[].Attribute | {event_id: .event_id, value: .value, type: .type}'
-   ```
+Consegues identificar relatórios duplicados sem armazenar dados pessoais? Define quem pode consultar a análise e quando deve ser eliminada.
 
-4. **Se o domínio não existe nos feeds:**
-   - É um IoC fresco (zero-day) — documentar como `osint:first-seen`
-   - Se existir, vê em que eventos aparece e qual a origem
+### UC6 — Verificar a independência das fontes
 
-**Perguntas para estudo:**
-- Quantos eventos do CIRCL estão ligados a este actor?
-- Que TTPs do MITRE ATT&CK estão associadas?
-- Há correlação com outros domínios?
+Pesquisa o mesmo valor em dois feeds autorizados. Compara as datas de observação e publicação, a entidade que recolheu o dado e as referências citadas. Se os dois feeds reproduzem um único relatório, conta uma fonte primária. Documenta uma explicação alternativa e a próxima verificação.
 
----
-
-### UC3 — Análise de Malware com MalwareBazaar + URLhaus
-
-**Cenário**: O feed MalwareBazaar importou um hash de um malware recente. Queres perceber o comportamento e os IoCs associados.
-
-**Passos:**
-
-1. **Encontrar eventos do MalwareBazaar:**
-   - **Event Actions → List Events**
-   - Filtro **Org**: ANDRE_LAB (os feeds aparecem como da tua org)
-
-2. **Explorar um evento de malware:**
-   - Abrir um evento que contenha um hash (md5/sha1/sha256)
-   - Ver os atributos: o MalwareBazaar fornece o hash, tipo de ficheiro, e às vezes tags
-
-3. **Enriquecer manualmente:**
-   - Adicionar galaxy `mitre-attack-pattern` (ex: `T1204` — User Execution)
-   - Adicionar galaxy `ransomware` se aplicável
-   - Verificar no URLhaus se o mesmo hash está associado a URLs de download
-   - **Sync Actions → List Feeds** → clicar no URLhaus → "Fetch and store all feed data" (se ainda não está em cache)
-
-4. **Criar correlação cruzada:**
-   ```bash
-   # Procurar o hash nos dois feeds
-   HASH="<sha256_do_malware>"
-   curl -s -H "Authorization: $MISP_KEY" \
-     "http://localhost:8080/attributes/restSearch/value/$HASH" | \
-     jq '.response[].Event | {info: .info, org: .orgc_id, date: .date}'
-   ```
-
-**Perguntas para estudo:**
-- O hash aparece no MalwareBazaar e no URLhaus? O que isso indica?
-- Quantos IPs/domínios diferentes estão associados a este malware?
-- Que técnica MITRE ATT&CK está mais associada a este tipo de malware?
-
----
-
-### UC4 — Supply Chain: Monitorizar um Fornecedor
-
-**Cenário**: A empresa usa o software `ExampleCorp Portal` (um software de gestão documental). Queres monitorizar vulnerabilidades e ameaças relacionadas.
-
-**Passos:**
-
-1. **Criar um saved filter** para `ExampleCorp`:
-   - **Event Actions → List Events**
-   - Search: `ExampleCorp`
-   - Guardar o filtro (se o MISP tiver essa funcionalidade)
-
-2. **Adicionar tags de supply chain**:
-   - Criar evento com info: `"Vulnerabilidades ExampleCorp Portal"`
-   - Adicionar tag `tlp:green` (podes partilhar com o fornecedor)
-   - Adicionar galaxy `vulnerability` com CVE aplicável
-
-3. **Cruzar com feeds CIRCL**:
-   - Procurar `ExampleCorp` nos eventos do feed CIRCL:
-   ```bash
-   curl -s -H "Authorization: $MISP_KEY" \
-     "http://localhost:8080/events" | \
-     jq '.response[] | select(.Event.info | test("ExampleCorp"; "i")) | {id: .Event.id, info: .Event.info}'
-   ```
-
-4. **Criar inteligência accionável**:
-   - Se houver CVE, adicionar galaxy `vulnerability` com o CVE
-   - Adicionar tag `admiralty-scale:source-reliability="A"` (fonte fiável)
-   - Se o fornecedor já lançou patch, adicionar tag `workflow:state="complete"`
-
-**Perguntas para estudo:**
-- Quantos eventos relacionados a software de gestão documental existem nos feeds?
-- Que outros CVEs partilham a mesma técnica MITRE ATT&CK?
-- Como classificarias a exposição da tua empresa a estas vulnerabilidades?
-
----
-
-### UC5 — Dark Web Intel: Coleção de Leaks
-
-**Cenário**: Recolhes regularmente leaks de fóruns dark web (via manual scraping ou terceiros). Queres organizar a inteligência no MISP.
-
-**Passos:**
-
-1. **Criar uma estrutura consistente**:
-   - Usar sempre o mesmo template mental:
-     - Event: `"Leak - NomeFonte - YYYY-MM"`
-     - Tags: `tlp:red`, `osint:type="leak"`, `pap:red`
-     - Galaxy: `threat-actor` se o leak for atribuído a um grupo
-
-2. **Adicionar todos os IoCs**:
-   - Emails: tipo `email`
-   - IPs: tipo `ip-dst`
-   - Domínios: tipo `domain`
-   - Passwords: tipo `text` (com flag `to_ids: false` para não gerar correlações falsas)
-
-3. **Analisar correlações**:
-   - **View Correlation Graph** — ver que eventos partilham IoCs
-   - Se um email dum leak aparece num evento de phishing, isso é uma correlação valiosa
-
-4. **Métricas de colecção**:
-   ```bash
-   # Quantos eventos de leak criei este mês?
-   curl -s -H "Authorization: $MISP_KEY" \
-     "http://localhost:8080/events" | \
-     jq '[.response[].Event | select(.info | test("Leak"))] | length'
-   ```
-
-**Perguntas para estudo:**
-- Qual a percentagem de IoCs de leaks que já existem nos feeds CIRCL?
-- Que leaks têm maior sobreposição entre si?
-- Há algum IP que apareça em leaks diferentes com anos de diferença?
-
----
-
-### UC6 — Investigação: Correlação Cruzada entre Feeds
-
-**Cenário**: Queres testar o poder de correlação do MISP. Vais pegar num IoC do feed URLhaus e ver se ele aparece também no CIRCL.
-
-**Passos:**
-
-1. **Extrair um IoC do URLhaus**:
-   - **Sync Actions → List Feeds** → clicar em URLhaus → "Fetch and store all feed data"
-   - Após o fetch, **Event Actions → List Events**
-   - Filtrar por eventos recentes do URLhaus
-   - Abrir um evento e copiar um atributo (ex: `ip-dst` ou `domain`)
-
-2. **Pesquisar o mesmo IoC no CIRCL**:
-   ```bash
-   IP="<ip_do_urlhaus>"
-   curl -s -H "Authorization: $MISP_KEY" \
-     "http://localhost:8080/attributes/restSearch/value/$IP" | \
-     jq '.response[].Event | {info: .info, org: .orgc_id, tags: [.Tag[].name]}'
-   ```
-
-3. **Interpretar o resultado**:
-   - **Cenário A**: O IP existe nos 2 feeds → alta confiança (`tlp:red`, `estimative-language:likelihood-probability="very-likely"`)
-   - **Cenário B**: Só num feed → confiança média, investigar mais
-   - **Cenário C**: Em nenhum → IoC novo? Ou já expirou?
-
-**Perguntas para estudo:**
-- Qual a percentagem de IoCs do URLhaus que também estão no CIRCL?
-- Que tipo de IoC tem maior overlap entre feeds?
-- Como decides o nível de confiança de um IoC?
-
----
-
-> **Nota**: Este playbook é um documento vivo. Se encontrares um erro ou omissão, actualiza ou reporta.
+Termina cada caso com uma conclusão curta, o nível de confiança justificado, a ação recomendada e os limites de partilha.

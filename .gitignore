@@ -1,16 +1,17 @@
-# Secrets
 .env
-
-# Data (Docker volumes persistidos)
+.env.*
+*.env
+*.env.*
+!.env.example
+*.sql
+*.sql.*
+*.dump
+*.pem
+*.key
+backups/
 data/
-
-# Documentação pessoal
 notes.md
-
-# Screenshots (para Medium, não commitar)
 screenshots/
-
-# Editor/OS
 .DS_Store
 *.swp
 *.swo
