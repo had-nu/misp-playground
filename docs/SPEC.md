@@ -3,13 +3,13 @@
 **Versão:** 0.1
 **Autor:** André Ataíde
 **Data:** 2026-05-21
-**Estado:** rascunho para implementação manual
+**Estado:** requisitos do laboratório local. Usa o [README](../README.md) para a instalação e o [playbook](../PLAYBOOK.md) para a operação.
 
 ---
 
 ## 1. Objectivo
 
-Levantar uma instância MISP local, reproduzível, com persistência de dados, sincronizada com quatro feeds OSINT públicos relevantes para análise supply chain. A instância serve dois propósitos:
+Levantar uma instância MISP local, reproduzível, com persistência de dados, preparada para consultar quatro feeds OSINT públicos relevantes para análise supply chain. A instância serve dois propósitos:
 
 1. Ambiente de trabalho para análise CTI futura (whitepaper TeamPCP, monthly briefs).
 2. Plataforma destino do parser OSV→MISP (entregável separado, fora desta SPEC).
@@ -24,7 +24,7 @@ Esta primeira iteração não cobre:
 - Integração com OpenCTI ou STIX export pipelines
 - Exposição externa (HTTPS público, certificados Let's Encrypt)
 - Sincronização entre instâncias MISP (server-to-server sync)
-- User management além do admin inicial
+- Gestão centralizada de identidades
 
 São iterações posteriores, não bloqueiam este entregável.
 
@@ -32,13 +32,13 @@ São iterações posteriores, não bloqueiam este entregável.
 
 - **Host**: Garuda Linux (Arch-based)
 - **Container runtime**: Docker + docker-compose v2
-- **Network**: bind apenas a `127.0.0.1` — instância não exposta na rede local nem na internet
-- **Storage**: volumes Docker named, montados em `~/lab/misp/data/`
+- **Network**: bind apenas a `127.0.0.1` com HTTP para uso local num host de confiança
+- **Storage**: volume Docker nomeado para MariaDB e montagens em `./data/` para o MISP
 - **Recursos mínimos**: 4GB RAM disponível para o stack, 20GB disco livre
 
 Pré-requisitos no host (confirmar antes de começar):
 ```
-docker --version              # >= 24.0
+docker --version              # >= 28.0 recomendado
 docker compose version        # >= 2.20
 free -h                       # >= 4GB livre
 df -h ~                       # >= 20GB livre em $HOME
@@ -46,12 +46,12 @@ df -h ~                       # >= 20GB livre em $HOME
 
 ## 4. Arquitectura
 
-Quatro containers, todos numa rede Docker interna:
+Quatro containers, todos numa rede Docker bridge com saída de rede:
 
 ```
 ┌─────────────────────────────────────────────┐
 │  misp-core         (web UI, port 80→8080)   │
-│  ├─ Apache + PHP                            │
+│  ├─ nginx + PHP                             │
 │  └─ MISP application                        │
 ├─────────────────────────────────────────────┤
 │  misp-modules      (enrichment/import)      │
@@ -64,200 +64,34 @@ Quatro containers, todos numa rede Docker interna:
 
 Acesso UI: `http://localhost:8080` (apenas localhost).
 
-## 5. Estrutura de directórios
+## 5. Estrutura e persistência
 
-```
-~/lab/misp/
-├── docker-compose.yml
-├── .env                         # secrets, não commitar
-├── .env.example                 # template público, commitar
-├── data/
-│   ├── mariadb/                 # persistência DB
-│   ├── misp-files/              # /var/www/MISP/app/files
-│   ├── misp-config/             # /var/www/MISP/app/Config
-│   ├── misp-logs/               # /var/www/MISP/app/tmp/logs
-│   └── misp-certs/              # /var/www/MISP/app/webroot/cert
-├── README.md                    # quick start, decisões
-└── notes.md                     # caderno pessoal, não commitar
-```
+A raiz do repositório contém a definição do Compose, o modelo de ambiente e os scripts de apoio. A base de dados reside no volume nomeado `mariadb_data`. A pasta `data/` contém `misp-files`, `misp-config`, `misp-logs` e `misp-certs`. Preserva o nome do projeto ao atualizar uma instalação. O volume físico pode ter o prefixo do projeto.
 
-`data/` vai para `.gitignore`. Apenas `docker-compose.yml`, `.env.example`, `README.md` são commitados.
+## 6. Imagens
 
-## 6. Imagens Docker — decisão e versões
+As versões aplicáveis estão em [docker-compose.yml](../docker-compose.yml). A referência de implementação é o [MISP Docker usado para a versão 2.5.38](https://github.com/MISP/misp-docker/tree/ebc16172bfd9ea271279772ca412820c368c368e). Avalia novas versões numa cópia isolada, incluindo alterações de arquitetura, volumes e migrações de esquema.
 
-**Decisão**: usar `ghcr.io/misp/misp-docker` (repositório oficial mantido pela equipa MISP), **não** `coolacid/misp-docker` (deprecated desde 2023, sem updates de segurança recentes).
+## 7. Configuração e segredos
 
-Pinning de versões (não usar `:latest`):
+Usa [o modelo do ambiente](../.env.example). Em instalações novas, `sh lab.sh init` cria uma configuração privada. Em instalações existentes conserva os valores originais até planear a rotação. A [configuração da imagem](https://github.com/MISP/misp-docker/blob/ebc16172bfd9ea271279772ca412820c368c368e/core/files/configure_misp.sh) pode reaplicar credenciais durante o arranque.
 
-```yaml
-misp-core:     ghcr.io/misp/misp-docker/misp-core:v2.5.x
-misp-modules:  ghcr.io/misp/misp-docker/misp-modules:v3.0.x
-mariadb:       mariadb:10.11
-redis:         redis:7.2-alpine
-```
+A geração automática da chave de administração, a impressão de credenciais em texto simples durante a configuração e a configuração automática de GPG ficam desativadas. Revoga manualmente chaves antigas que possam ter sido divulgadas.
 
-Verificar a versão estável corrente em `https://github.com/MISP/misp-docker/releases` antes de fixar — preencher a versão exacta no `docker-compose.yml`.
+## 8. Controlos de arranque
 
-## 7. Configuração — variáveis de ambiente
+- A [interpolação obrigatória do Compose](https://docs.docker.com/reference/compose-file/interpolation/) interrompe a configuração se um campo necessário estiver em falta ou vazio.
+- O único mapeamento de portas do Docker deve ser `127.0.0.1:8080:80`. Base de dados, Redis e módulos não publicam portas no host.
+- A MariaDB e o Redis têm verificações de saúde. O Redis exige uma resposta `PONG` autenticada e recebe a configuração pela entrada padrão. A palavra-passe não integra a linha de comando.
+- O estado de arranque dos módulos não atesta que o enriquecimento funciona. Confirma a disponibilidade na interface.
 
-`.env.example` (template público, sem secrets):
+## 9. Permissões e cópias
 
-```bash
-# MISP Core
-MYSQL_HOST=db
-MYSQL_DATABASE=misp
-MYSQL_USER=misp
-MYSQL_PASSWORD=CHANGE_ME
-MYSQL_ROOT_PASSWORD=CHANGE_ME
+Restringe `.env` ao proprietário e preserva as permissões dos dados persistentes. Não alteres proprietários em massa. Segue o [procedimento de cópia](../PLAYBOOK.md#94-cópia-de-segurança) antes de qualquer migração. Protege também os chaveiros externos que uma instalação anterior possa ter usado.
 
-# MISP application
-BASE_URL=http://localhost:8080
-ADMIN_EMAIL=admin@local.lab
-ADMIN_PASSWORD=CHANGE_ME
-ADMIN_KEY=                          # gerar com `openssl rand -hex 20`
-ADMIN_ORG=ANDRE_LAB
+## 10. Arranque e diagnóstico
 
-# Redis
-REDIS_HOST=redis
-REDIS_PASSWORD=CHANGE_ME
-
-# Locale
-TZ=Europe/Lisbon
-```
-
-`.env` real (no host, NÃO commitar): substituir todos os `CHANGE_ME` por valores fortes. Gerar passwords com `openssl rand -base64 24`.
-
-Confirmar `.env` em `.gitignore` antes do primeiro commit.
-
-## 8. docker-compose.yml — estrutura essencial
-
-Esqueleto a montar, com os pontos críticos sinalizados:
-
-```yaml
-services:
-  db:
-    image: mariadb:10.11
-    restart: unless-stopped
-    environment:
-      - MYSQL_DATABASE=${MYSQL_DATABASE}
-      - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
-    volumes:
-      - ./data/mariadb:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    networks:
-      - misp
-
-  redis:
-    image: redis:7.2-alpine
-    restart: unless-stopped
-    command: redis-server --requirepass ${REDIS_PASSWORD}
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-    networks:
-      - misp
-
-  misp-modules:
-    image: ghcr.io/misp/misp-docker/misp-modules:v3.0.x
-    restart: unless-stopped
-    depends_on:
-      redis:
-        condition: service_healthy
-    networks:
-      - misp
-
-  misp-core:
-    image: ghcr.io/misp/misp-docker/misp-core:v2.5.x
-    restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      misp-modules:
-        condition: service_started
-    ports:
-      - "127.0.0.1:8080:80"           # CRÍTICO: bind localhost only
-    environment:
-      - BASE_URL=${BASE_URL}
-      - MYSQL_HOST=${MYSQL_HOST}
-      - MYSQL_DATABASE=${MYSQL_DATABASE}
-      - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-      - REDIS_HOST=${REDIS_HOST}
-      - REDIS_PASSWORD=${REDIS_PASSWORD}
-      - ADMIN_EMAIL=${ADMIN_EMAIL}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
-      - ADMIN_KEY=${ADMIN_KEY}
-      - ADMIN_ORG=${ADMIN_ORG}
-    volumes:
-      - ./data/misp-files:/var/www/MISP/app/files
-      - ./data/misp-config:/var/www/MISP/app/Config
-      - ./data/misp-logs:/var/www/MISP/app/tmp/logs
-      - ./data/misp-certs:/var/www/MISP/app/webroot/cert
-    networks:
-      - misp
-
-networks:
-  misp:
-    driver: bridge
-```
-
-**Pontos críticos a verificar manualmente após escrever o ficheiro**:
-
-1. `ports: "127.0.0.1:8080:80"` — sem o prefixo `127.0.0.1`, MISP fica exposto a toda a LAN. Não esquecer.
-2. `depends_on` com `condition: service_healthy` — sem isto, MISP arranca antes do MariaDB estar pronto e falha sem recuperar.
-3. Volumes — todos relativos a `./data/` para portabilidade. Sem volumes absolutos.
-4. Confirmar versões reais das imagens antes do primeiro `docker compose up`.
-
-## 9. Permissões nos volumes
-
-O utilizador dentro do container `misp-core` corre como `www-data` (UID 33). Antes do primeiro arranque, criar os directórios e dar ownership:
-
-```bash
-mkdir -p ~/lab/misp/data/{mariadb,misp-files,misp-config,misp-logs,misp-certs}
-sudo chown -R 33:33 ~/lab/misp/data/misp-files ~/lab/misp/data/misp-config \
-                    ~/lab/misp/data/misp-logs ~/lab/misp/data/misp-certs
-```
-
-MariaDB usa o UID 999. Não tocar nas permissões de `mariadb/` — o container ajusta sozinho.
-
-Se em algum momento aparecer erro de write permission nos logs MISP, confirmar com:
-```bash
-ls -ln ~/lab/misp/data/misp-files | head
-```
-
-## 10. Sequência de arranque
-
-Primeira vez:
-
-```bash
-cd ~/lab/misp
-docker compose pull                    # download das imagens, ~3GB
-docker compose up -d                   # arranque em background
-docker compose logs -f misp-core       # acompanhar inicialização
-```
-
-A primeira inicialização leva 5-10 minutos: o `misp-core` cria schema do DB, popula default settings, gera certificados internos. Esperar até ver na log:
-
-```
-MISP is ready
-```
-
-ou equivalente. Se aparecer loop de "waiting for database", verificar `docker compose logs db` — provavelmente passwords inconsistentes entre `.env` e o que o MariaDB já persistiu numa tentativa anterior (apagar `data/mariadb/` e recomeçar nesse caso, mas só nesse).
-
-Acesso: `http://localhost:8080`
-Login inicial: email e password do `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`)
-
-Após primeiro login MISP força mudança da password. Mudar e guardar em password manager.
+Depois de preparar o ambiente, executa `sh lab.sh check` e `sh lab.sh up`. Valida com `docker compose ps -a`. Se a base de dados não responder, preserva o volume e investiga credenciais, espaço e permissões. Mantém os logs no host.
 
 ## 11. Configuração inicial via UI
 
@@ -271,43 +105,22 @@ Após login, na ordem:
 4. **Galaxies → Update Galaxies** — fetch dos galaxies oficiais (MITRE ATT&CK, threat actors, ransomware, etc.). Demora ~2 minutos.
 5. **Event Actions → List Taxonomies → Update Taxonomies** — fetch das taxonomias. Habilitar pelo menos: `tlp`, `admiralty-scale`, `pap`, `workflow`. Outras conforme apareçam relevantes.
 6. **Event Actions → List Object Templates → Update Objects** — fetch dos templates de objects.
-7. **Event Actions → List Warninglists → Update Warninglists → Enable all warninglists** — reduz false positives em IoCs (RFC1918, sinkholes conhecidos, etc.).
+7. **Event Actions → List Warninglists → Update Warninglists** — ativa as listas relevantes para o exercício e investiga as correspondências.
 
-## 12. Feeds — selecção e configuração
+## 12. Feeds
 
-**Sync Actions → List Feeds**.
+Seleciona as quatro fontes propostas no README consoante a disponibilidade e a autorização. Começa por uma fonte, verifica se precisas de autenticação, distingue cache de importação e confirma o estado da tarefa. Regista lacunas de cobertura. Evita importar amostras e segredos.
 
-Os feeds default vêm carregados mas todos desabilitados. Habilitar **apenas** estes quatro nesta primeira iteração:
+## 13. Critérios de aceitação
 
-| Feed | Tipo | Justificação |
-|---|---|---|
-| CIRCL OSINT Feed | MISP JSON | Curado pelo CIRCL, alta qualidade, supply chain coverage decente |
-| The Botvrij.eu Data | MISP JSON | Mantido pelo NCSC-NL, sinal limpo |
-| abuse.ch URLhaus | CSV | Volume alto, útil para demonstrar processing pipeline |
-| abuse.ch MalwareBazaar | CSV | Hashes de malware recente, complementa URLhaus |
-
-Para cada feed:
-1. Click no feed → **Enable** + **Caching enabled**
-2. **List Feeds → Fetch and store all feed data** (botão no topo) — apenas após habilitar os quatro
-3. Cron job de fetch periódico: deixar para iteração posterior (manual fetch chega para esta SPEC)
-
-CIRCL tem ~80k events. O primeiro fetch demora 1-3 horas em background — deixar correr, não bloqueia outro trabalho.
-
-**Não habilitar** nesta iteração: Feodo Tracker, SSL Blacklist, Threatview, OpenPhish, e os restantes feeds default. Razão: cada feed adicional duplica events com baixo retorno marginal para o caso de uso supply chain.
-
-## 13. Verificação de sucesso
-
-A instalação está completa quando todas estas afirmações são verdadeiras:
-
-- [ ] `docker compose ps` mostra os 4 containers em estado `running` e `healthy`
-- [ ] `http://localhost:8080` carrega o login MISP
-- [ ] Login com admin funciona após reset inicial de password
-- [ ] **Galaxies** populadas (visível em **Galaxies → List Galaxies** — pelo menos 30+ galaxies listadas, incluindo "Mitre ATT&CK - Attack Pattern")
-- [ ] **Taxonomies** populadas com `tlp` habilitada
-- [ ] **Feeds** mostra 4 feeds em estado `enabled`
-- [ ] **Events → List Events** mostra eventos vindos dos feeds após o primeiro fetch completar (typicamente >1000 events do CIRCL sozinho)
-- [ ] Correlation graph num event qualquer mostra ligações (botão "View Correlation Graph" num event)
-- [ ] Containers reiniciados (`docker compose restart`) voltam ao estado funcional sem perda de dados
+- [ ] `sh lab.sh check` confirma a configuração local sem revelar credenciais.
+- [ ] Os quatro serviços estão em execução e as verificações de saúde da MariaDB e do Redis passam.
+- [ ] A interface abre em `http://localhost:8080` e permite autenticação com a conta configurada.
+- [ ] Uma chave de leitura de uma conta de analista permite pesquisar dados de teste.
+- [ ] As taxonomias, as galáxias e as listas de aviso necessárias estão disponíveis.
+- [ ] Estão registadas a proveniência e as limitações dos feeds ativados.
+- [ ] Um exercício com dados sintéticos demonstra correlação sem partilha externa.
+- [ ] Os eventos e anexos persistem após reinício. Uma cópia foi restaurada em ambiente separado.
 
 ## 14. Capturas de ecrã a tirar (para README e Medium)
 
@@ -319,32 +132,21 @@ Durante a verificação, capturar:
 4. Página de correlation graph
 5. Output de `docker compose ps` no terminal
 
-Guardar em `~/lab/misp/screenshots/` (não commitar — usar apenas no Medium post).
+Guarda as capturas em `screenshots/`, fora do controlo de versões. Só publica exemplos revistos e sanitizados, sem dados pessoais, segredos ou detalhes de infraestrutura privada.
 
 ## 15. Riscos e contingências
 
-| Risco | Probabilidade | Mitigação |
-|---|---|---|
-| MariaDB falha por incompatibilidade de passwords entre `.env` e estado persistido | Média | Se acontecer, apagar `data/mariadb/` e relançar. Acontece quando se muda `.env` após primeiro arranque. |
-| Primeira inicialização do MISP timeout antes de "ready" | Baixa | Aumentar healthcheck retries para 20. Logs em `data/misp-logs/`. |
-| Feed CIRCL fetch falha por rate limit | Baixa | Fetch é idempotente — re-correr. |
-| Disco enche durante feed sync | Média | Monitorizar `df -h` durante primeiro fetch. CIRCL ocupa ~3GB no DB. |
-| Containers MISP corrompem em shutdown abrupto | Baixa | `docker compose down` graciosamente antes de reboot do host. |
-
-**Estratégia de fallback** (se até sábado meio-dia o stack não estiver estável):
-Simplificar para apenas o parser OSV→MISP em dry-run mode, usando a instância pública de teste do CIRCL para validar a estrutura dos events. Repo permanece público, README documenta o estado real. O CV pode referir o parser como peça principal — é o diferenciador analítico, não o MISP em si.
+| Risco | Medida |
+| --- | --- |
+| Chave incluída num exemplo | Revogar, rever utilização e substituir nos clientes autorizados. |
+| Credenciais divergentes | Recuperar a configuração funcional. Planear rotação coordenada sem apagar dados. |
+| Falha no arranque | Confirmar diagnósticos e integridade do volume antes de qualquer alteração. |
+| Limites de um feed | Suspender novas tentativas até ao intervalo autorizado. |
+| Falta de espaço | Interromper importações e preservar os dados. |
 
 ## 16. Critério de aceitação para commit público
 
-O repo `had-nu/cti-misp-supplychain` (ou nome equivalente) só vai público quando:
-
-1. `.gitignore` confirma exclusão de `.env`, `data/`, `notes.md`, `screenshots/`
-2. `.env.example` está limpo (sem secrets reais)
-3. `README.md` tem: descrição, arquitectura, quick start, decisões justificadas, roadmap, licença
-4. `docker-compose.yml` valida com `docker compose config` sem erros
-5. Cold start funcional: a partir do repo recém-clonado, copiar `.env.example` para `.env`, preencher, `docker compose up -d`, esperar, login funciona
-
-Esta SPEC fica também no repo, em `docs/SPEC.md`, como documentação da implementação.
+Revê os ficheiros preparados para commit. Exclui segredos, cópias, logs e dados locais. Valida o Compose com dados de teste. Distingue sempre os testes de configuração de um ensaio completo de instalação.
 
 ## 17. Próximas iterações (fora desta SPEC)
 
@@ -355,11 +157,3 @@ Documentar no README como roadmap:
 - **v0.4** — STIX 2.1 export bridge para OpenCTI
 - **v0.5** — Cron-based feed sync + retention policy
 - **v1.0** — HTTPS via reverse proxy (Caddy ou Traefik), exposição controlada para uso remoto
-
----
-
-**Notas operacionais para implementação**:
-
-Imprime esta SPEC ou tem-na aberta num segundo monitor. Marca os checks da secção 13 à medida que avanças. Se algo desviar da SPEC, anota em `notes.md` — vai informar a SPEC v0.2.
-
-Estimativa total de trabalho activo: 3-4 horas. Tempo de relógio incluindo fetch do CIRCL em background: 5-6 horas. O fetch corre sozinho enquanto fazes outra coisa.
